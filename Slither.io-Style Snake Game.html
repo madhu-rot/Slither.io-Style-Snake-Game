@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Game with Cute Fruits</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0a0a1a;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            height: 600px;
+        }
+        
+        #game-canvas {
+            background: #121225;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+        
+        #score-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            font-size: 24px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+        
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+        
+        #start-button {
+            margin-top: 20px;
+            padding: 15px 30px;
+            font-size: 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        #start-button:hover {
+            background: #45a049;
+            transform: scale(1.05);
+        }
+        
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+        
+        #restart-button {
+            margin-top: 20px;
+            padding: 15px 30px;
+            font-size: 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        #restart-button:hover {
+            background: #45a049;
+            transform: scale(1.05);
+        }
+        
+        .controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .fruit {
+            position: absolute;
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(5deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game-canvas" width="800" height="600"></canvas>
+        <div id="score-display">Score: 0</div>
+        
+        <div id="start-screen">
+            <h1>Snake Game with Cute Fruits</h1>
+            <p>Eat fruits to grow longer!</p>
+            <button id="start-button">Start Game</button>
+            <div class="controls">
+                <p>Use <strong>Arrow Keys</strong> or <strong>WASD</strong> to move</p>
+                <p>Hold <strong>SPACE</strong> to boost</p>
+            </div>
+        </div>
+        
+        <div id="game-over">
+            <h1>Game Over!</h1>
+            <p id="final-score">Score: 0</p>
+            <button id="restart-button">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game elements
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const startButton = document.getElementById('start-button');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreDisplay = document.getElementById('final-score');
+        
+        // Game settings
+        const CELL_SIZE = 10;
+        const INITIAL_LENGTH = 10;
+        const NORMAL_SPEED = 3;
+        const BOOST_SPEED = 5;
+        const BOOST_DEPLETION_RATE = 1;
+        const BOOST_RECHARGE_RATE = 0.5;
+        const MAX_BOOST = 100;
+        
+        // Fruit images
+        const fruits = [
+            { name: '🍎', value: 1, size: 20 },
+            { name: '🍓', value: 2, size: 18 },
+            { name: '🍍', value: 3, size: 22 },
+            { name: '🍇', value: 2, size: 18 },
+            { name: '🍊', value: 1, size: 20 },
+            { name: '🍑', value: 2, size: 20 },
+            { name: '🍒', value: 1, size: 16 }
+        ];
+        
+        // Game state
+        let snake = [];
+        let direction = { x: 1, y: 0 };
+        let nextDirection = { x: 1, y: 0 };
+        let food = [];
+        let score = 0;
+        let gameRunning = false;
+        let boost = MAX_BOOST;
+        let isBoosting = false;
+        let animationId;
+        let fruitElements = [];
+        
+        // Initialize game
+        function init() {
+            // Event listeners
+            startButton.addEventListener('click', startGame);
+            restartButton.addEventListener('click', startGame);
+            
+            document.addEventListener('keydown', handleKeyDown);
+            document.addEventListener('keyup', handleKeyUp);
+        }
+        
+        // Start new game
+        function startGame() {
+            // Reset game state
+            snake = [];
+            direction = { x: 1, y: 0 };
+            nextDirection = { x: 1, y: 0 };
+            food = [];
+            score = 0;
+            boost = MAX_BOOST;
+            isBoosting = false;
+            
+            // Clear existing fruit elements
+            fruitElements.forEach(fruit => {
+                if (fruit.element && fruit.element.parentNode) {
+                    fruit.element.parentNode.removeChild(fruit.element);
+                }
+            });
+            fruitElements = [];
+            
+            // Hide screens
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            
+            // Create initial snake
+            const startX = Math.floor(canvas.width / 2);
+            const startY = Math.floor(canvas.height / 2);
+            
+            for (let i = 0; i < INITIAL_LENGTH; i++) {
+                snake.push({
+                    x: startX - i * CELL_SIZE,
+                    y: startY
+                });
+            }
+            
+            // Create initial food
+            spawnFood(15);
+            
+            // Update score
+            updateScore();
+            
+            // Start game loop
+            gameRunning = true;
+            gameLoop();
+        }
+        
+        // Main game loop
+        function gameLoop() {
+            if (!gameRunning) return;
+            
+            update();
+            render();
+            
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        // Update game state
+        function update() {
+            // Update direction
+            direction = { ...nextDirection };
+            
+            // Calculate speed
+            const speed = isBoosting && boost > 0 ? BOOST_SPEED : NORMAL_SPEED;
+            
+            // Update boost
+            if (isBoosting && boost > 0) {
+                boost = Math.max(0, boost - BOOST_DEPLETION_RATE);
+            } else {
+                boost = Math.min(MAX_BOOST, boost + BOOST_RECHARGE_RATE);
+            }
+            
+            // Move snake
+            const head = { ...snake[0] };
+            
+            // Move head
+            head.x += direction.x * speed;
+            head.y += direction.y * speed;
+            
+            // Wrap around edges
+            if (head.x < 0) head.x = canvas.width;
+            if (head.x > canvas.width) head.x = 0;
+            if (head.y < 0) head.y = canvas.height;
+            if (head.y > canvas.height) head.y = 0;
+            
+            // Add new head
+            snake.unshift(head);
+            
+            // Check food collision
+            let foodEaten = false;
+            for (let i = 0; i < food.length; i++) {
+                const f = food[i];
+                const dist = Math.sqrt(
+                    Math.pow(head.x - f.x, 2) + 
+                    Math.pow(head.y - f.y, 2)
+                );
+                
+                if (dist < CELL_SIZE + f.size/2) {
+                    // Eat food
+                    score += f.value;
+                    
+                    // Remove fruit element
+                    if (f.element && f.element.parentNode) {
+                        f.element.parentNode.removeChild(f.element);
+                    }
+                    
+                    food.splice(i, 1);
+                    spawnFood(1);
+                    foodEaten = true;
+                    break;
+                }
+            }
+            
+            // Remove tail if no food eaten
+            if (!foodEaten) {
+                snake.pop();
+            }
+            
+            // Check self collision
+            for (let i = 4; i < snake.length; i++) {
+                const segment = snake[i];
+                const dist = Math.sqrt(
+                    Math.pow(head.x - segment.x, 2) + 
+                    Math.pow(head.y - segment.y, 2)
+                );
+                
+                if (dist < CELL_SIZE * 0.8) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            // Update score
+            updateScore();
+        }
+        
+        // Render game
+        function render() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw grid
+            drawGrid();
+            
+            // Draw snake
+            ctx.lineWidth = CELL_SIZE;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            // Draw body
+            ctx.beginPath();
+            ctx.moveTo(snake[0].x, snake[0].y);
+            
+            for (let i = 1; i < snake.length; i++) {
+                ctx.lineTo(snake[i].x, snake[i].y);
+            }
+            
+            ctx.strokeStyle = '#4CAF50';
+            ctx.stroke();
+            
+            // Draw head
+            ctx.beginPath();
+            ctx.arc(snake[0].x, snake[0].y, CELL_SIZE/2, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            
+            // Draw eyes
+            const eyeOffsetX = direction.x * 3;
+            const eyeOffsetY = direction.y * 3;
+            
+            ctx.beginPath();
+            ctx.arc(
+                snake[0].x - eyeOffsetY * 0.7 - eyeOffsetX * 0.7,
+                snake[0].y + eyeOffsetX * 0.7 - eyeOffsetY * 0.7,
+                2, 0, Math.PI * 2
+            );
+            ctx.arc(
+                snake[0].x + eyeOffsetY * 0.7 - eyeOffsetX * 0.7,
+                snake[0].y - eyeOffsetX * 0.7 - eyeOffsetY * 0.7,
+                2, 0, Math.PI * 2
+            );
+            ctx.fillStyle = '#000000';
+            ctx.fill();
+        }
+        
+        // Draw background grid
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.lineWidth = 1;
+            
+            const gridSize = 50;
+            
+            // Vertical lines
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            
+            // Horizontal lines
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+        
+        // Spawn new food with cute fruits
+        function spawnFood(count = 1) {
+            for (let i = 0; i < count; i++) {
+                const fruitType = fruits[Math.floor(Math.random() * fruits.length)];
+                const x = Math.random() * (canvas.width - 40) + 20;
+                const y = Math.random() * (canvas.height - 40) + 20;
+                
+                const fruitElement = document.createElement('div');
+                fruitElement.className = 'fruit';
+                fruitElement.textContent = fruitType.name;
+                fruitElement.style.left = `${x - fruitType.size/2}px`;
+                fruitElement.style.top = `${y - fruitType.size/2}px`;
+                fruitElement.style.fontSize = `${fruitType.size}px`;
+                
+                document.getElementById('game-container').appendChild(fruitElement);
+                
+                food.push({
+                    x: x,
+                    y: y,
+                    value: fruitType.value,
+                    size: fruitType.size,
+                    element: fruitElement
+                });
+                
+                fruitElements.push({
+                    x: x,
+                    y: y,
+                    element: fruitElement
+                });
+            }
+        }
+        
+        // Update score display
+        function updateScore() {
+            scoreDisplay.textContent = `Score: ${score}`;
+        }
+        
+        // Game over
+        function gameOver() {
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            
+            // Show game over screen
+            finalScoreDisplay.textContent = `Score: ${score}`;
+            gameOverScreen.style.display = 'flex';
+        }
+        
+        // Handle keyboard input
+        function handleKeyDown(e) {
+            if (!gameRunning) return;
+            
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                    if (direction.y === 0) nextDirection = { x: 0, y: -1 };
+                    break;
+                case 'ArrowDown':
+                case 's':
+                    if (direction.y === 0) nextDirection = { x: 0, y: 1 };
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                    if (direction.x === 0) nextDirection = { x: -1, y: 0 };
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                    if (direction.x === 0) nextDirection = { x: 1, y: 0 };
+                    break;
+                case ' ':
+                    if (boost > 0) isBoosting = true;
+                    break;
+            }
+        }
+        
+        function handleKeyUp(e) {
+            if (e.key === ' ') {
+                isBoosting = false;
+            }
+        }
+        
+        // Initialize game when page loads
+        window.onload = init;
+    </script>
+</body>
+</html>
